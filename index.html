@@ -282,7 +282,7 @@
     }
 
     function loadState() {
-      try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) return JSON.parse(raw); } catch (e) {}
+      try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) { const d = JSON.parse(raw); if (d && Array.isArray(d.players) && d.players.length > 0 && Array.isArray(d.events) && d.events.length > 0) return d; } localStorage.removeItem(STORAGE_KEY); } catch (e) {}
       return JSON.parse(JSON.stringify(INITIAL_DATA));
     }
 
