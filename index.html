@@ -49,7 +49,6 @@
       <div class="flex flex-wrap items-center gap-2">
         <span id="sync-badge" class="px-2.5 py-1 text-xs rounded-full border border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)]">連線檢查中...</span>
         <button id="btn-cloud-config" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-80 transition cursor-pointer">Google 試算表設定</button>
-        <button id="btn-cloud-config" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-80 transition cursor-pointer">Google 試算表設定</button>
         <button id="btn-export-csv" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-80 transition cursor-pointer">
           匯出 Excel (CSV)
         </button>
@@ -271,9 +270,6 @@
     let draftGross = {};      // { playerName: number | null }
     let manualAdj = {};       // { playerName: number | null }
 
-    const DEFAULT_GAS_URL = '';
-    const GAS_URL_KEY = '98ab_gas_url_v1';
-    const GAS_PIN_KEY = '98ab_gas_pin_v1';
     const DEFAULT_GAS_URL = '';
     const GAS_URL_KEY = '98ab_gas_url_v1';
     const GAS_PIN_KEY = '98ab_gas_pin_v1';
@@ -790,25 +786,6 @@
       cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
       syncFromServer();
     });
-    const cloudModal = document.getElementById('cloud-modal');
-    document.getElementById('btn-cloud-config').addEventListener('click', () => {
-      document.getElementById('input-gas-url').value = getGasUrl();
-      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
-      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
-    });
-    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
-    document.getElementById('btn-save-gas').addEventListener('click', async () => {
-      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
-      if (u) localStorage.setItem(GAS_URL_KEY, u);
-      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
-      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
-      await syncFromServer();
-    });
-    document.getElementById('btn-clear-gas').addEventListener('click', () => {
-      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
-      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
-      syncFromServer();
-    });
     initCurrentEvent();
             renderPlayers();
             renderHistory();
@@ -818,25 +795,6 @@
       }
       state = JSON.parse(JSON.stringify(INITIAL_DATA));
       const cloudModal = document.getElementById('cloud-modal');
-    document.getElementById('btn-cloud-config').addEventListener('click', () => {
-      document.getElementById('input-gas-url').value = getGasUrl();
-      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
-      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
-    });
-    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
-    document.getElementById('btn-save-gas').addEventListener('click', async () => {
-      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
-      if (u) localStorage.setItem(GAS_URL_KEY, u);
-      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
-      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
-      await syncFromServer();
-    });
-    document.getElementById('btn-clear-gas').addEventListener('click', () => {
-      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
-      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
-      syncFromServer();
-    });
-    const cloudModal = document.getElementById('cloud-modal');
     document.getElementById('btn-cloud-config').addEventListener('click', () => {
       document.getElementById('input-gas-url').value = getGasUrl();
       document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
@@ -901,52 +859,11 @@
       cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
       syncFromServer();
     });
-    const cloudModal = document.getElementById('cloud-modal');
-    document.getElementById('btn-cloud-config').addEventListener('click', () => {
-      document.getElementById('input-gas-url').value = getGasUrl();
-      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
-      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
-    });
-    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
-    document.getElementById('btn-save-gas').addEventListener('click', async () => {
-      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
-      if (u) localStorage.setItem(GAS_URL_KEY, u);
-      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
-      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
-      await syncFromServer();
-    });
-    document.getElementById('btn-clear-gas').addEventListener('click', () => {
-      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
-      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
-      syncFromServer();
-    });
     initCurrentEvent();
     renderPlayers();
     renderHistory();
     syncFromServer();
   </script>
-  <div id="cloud-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
-    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl">
-      <div class="flex items-center justify-between">
-        <h3 class="text-base font-bold">Google 試算表雲端同步設定</h3>
-        <button id="btn-close-modal" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">關閉 ✕</button>
-      </div>
-      <div class="space-y-3 text-xs">
-        <label class="block space-y-1">
-          <span class="text-[var(--muted-foreground)] block">Apps Script Web App URL</span>
-          <input id="input-gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs" />
-        </label>
-        <label class="block space-y-1">
-          <span class="text-[var(--muted-foreground)] block">管理密碼 (PIN，僅儲存／修改時需要)</span>
-          <input id="input-admin-pin" type="password" placeholder="預設 9898" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs" />
-        </label>
-      </div>
-      <div class="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
-        <button id="btn-clear-gas" class="px-3 py-1.5 text-xs rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] cursor-pointer">清除連線</button>
-        <button id="btn-save-gas" class="px-4 py-1.5 text-xs font-medium rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">連線並同步</button>
-      </div>
-    </div>
-  </div>
   <div id="cloud-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
     <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl">
       <div class="flex items-center justify-between">
