@@ -1,0 +1,9 @@
+services:
+  golf-score:
+    build: .
+    container_name: 98ab-golf-score
+    restart: unless-stopped
+    ports:
+      - "3080:3080"
+    volumes:
+      - ./data:/app/data

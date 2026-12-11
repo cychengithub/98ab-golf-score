@@ -1,0 +1,12 @@
+{
+  "name": "98ab-golf-score",
+  "version": "1.0.0",
+  "description": "98AB 高球隊線上計分與差點自動計算系統",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

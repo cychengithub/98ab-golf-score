@@ -1,0 +1,4 @@
+data/golf_state.json
+data/golf_state.json.tmp
+node_modules/
+.DS_Store
