@@ -292,37 +292,25 @@
       b.className = ok ? 'px-2.5 py-1 text-xs rounded-full border border-[var(--success)] text-[var(--success)]' : 'px-2.5 py-1 text-xs rounded-full border border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)]';
     }
 
+    async function fetchWithTimeout(url, opts = {}, ms = 6000) {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), ms);
+      try { return await fetch(url, { ...opts, signal: ctrl.signal }); }
+      finally { clearTimeout(t); }
+    }
+
     async function syncFromServer() {
       const gasUrl = getGasUrl();
       if (gasUrl) {
         try {
-          const res = await fetch(gasUrl, { cache: 'no-store' });
+          const res = await fetchWithTimeout(gasUrl, { cache: 'no-store' }, 8000);
           const data = await res.json();
           if (data && data.ok) {
             serverMode = 'gas';
             if (data.state && Array.isArray(data.state.players)) {
               state = data.state;
               localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-              const cloudModal = document.getElementById('cloud-modal');
-    document.getElementById('btn-cloud-config').addEventListener('click', () => {
-      document.getElementById('input-gas-url').value = getGasUrl();
-      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
-      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
-    });
-    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
-    document.getElementById('btn-save-gas').addEventListener('click', async () => {
-      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
-      if (u) localStorage.setItem(GAS_URL_KEY, u);
-      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
-      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
-      await syncFromServer();
-    });
-    document.getElementById('btn-clear-gas').addEventListener('click', () => {
-      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
-      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
-      syncFromServer();
-    });
-    initCurrentEvent(); renderPlayers(); renderHistory();
+              initCurrentEvent(); renderPlayers(); renderHistory();
             } else {
               await pushToGas(state, true);
             }
@@ -331,38 +319,21 @@
           }
         } catch (e) { console.warn('GAS sync failed:', e); }
       }
-      try {
-        const res = await fetch('/api/state', { cache: 'no-store' });
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data.players)) {
-            serverMode = 'node'; state = data;
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-            const cloudModal = document.getElementById('cloud-modal');
-    document.getElementById('btn-cloud-config').addEventListener('click', () => {
-      document.getElementById('input-gas-url').value = getGasUrl();
-      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
-      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
-    });
-    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
-    document.getElementById('btn-save-gas').addEventListener('click', async () => {
-      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
-      if (u) localStorage.setItem(GAS_URL_KEY, u);
-      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
-      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
-      await syncFromServer();
-    });
-    document.getElementById('btn-clear-gas').addEventListener('click', () => {
-      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
-      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
-      syncFromServer();
-    });
-    initCurrentEvent(); renderPlayers(); renderHistory();
-            setBadge('伺服器已連線 (多人同步)', true);
-            return;
+      if (!location.hostname.endsWith('github.io')) {
+        try {
+          const res = await fetchWithTimeout('/api/state', { cache: 'no-store' }, 3000);
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data.players)) {
+              serverMode = 'node'; state = data;
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+              initCurrentEvent(); renderPlayers(); renderHistory();
+              setBadge('伺服器已連線 (多人同步)', true);
+              return;
+            }
           }
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
       serverMode = false; setBadge('單機瀏覽器模式', false);
     }
 
@@ -767,26 +738,7 @@
           const res = await fetch('/api/reset', { method: 'POST' });
           if (res.ok) {
             state = await res.json();
-            const cloudModal = document.getElementById('cloud-modal');
-    document.getElementById('btn-cloud-config').addEventListener('click', () => {
-      document.getElementById('input-gas-url').value = getGasUrl();
-      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
-      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
-    });
-    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
-    document.getElementById('btn-save-gas').addEventListener('click', async () => {
-      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
-      if (u) localStorage.setItem(GAS_URL_KEY, u);
-      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
-      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
-      await syncFromServer();
-    });
-    document.getElementById('btn-clear-gas').addEventListener('click', () => {
-      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
-      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
-      syncFromServer();
-    });
-    initCurrentEvent();
+            initCurrentEvent();
             renderPlayers();
             renderHistory();
             return;
@@ -794,26 +746,7 @@
         } catch (_) {}
       }
       state = JSON.parse(JSON.stringify(INITIAL_DATA));
-      const cloudModal = document.getElementById('cloud-modal');
-    document.getElementById('btn-cloud-config').addEventListener('click', () => {
-      document.getElementById('input-gas-url').value = getGasUrl();
-      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
-      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
-    });
-    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
-    document.getElementById('btn-save-gas').addEventListener('click', async () => {
-      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
-      if (u) localStorage.setItem(GAS_URL_KEY, u);
-      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
-      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
-      await syncFromServer();
-    });
-    document.getElementById('btn-clear-gas').addEventListener('click', () => {
-      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
-      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
-      syncFromServer();
-    });
-    initCurrentEvent();
+      initCurrentEvent();
       renderPlayers();
       renderHistory();
     });
