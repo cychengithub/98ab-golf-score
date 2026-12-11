@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>98AB 高球隊｜線上計分與差點自動計算系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #f8fafc;
+      --content: #f1f5f9;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --foreground: #0f172a;
+      --muted-foreground: #64748b;
+      --primary: #0f766e;
+      --primary-foreground: #ffffff;
+      --link: #0284c7;
+      --success: #16a34a;
+      --warning: #d97706;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0b1120;
+        --content: #1e293b;
+        --card: #0f172a;
+        --border: #334155;
+        --foreground: #f8fafc;
+        --muted-foreground: #94a3b8;
+        --primary: #14b8a6;
+        --primary-foreground: #042f2e;
+        --link: #38bdf8;
+        --success: #4ade80;
+        --warning: #fbbf24;
+      }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-3 sm:p-5">
+  <div class="max-w-6xl mx-auto space-y-4 min-w-0">
+    <!-- Header -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold tracking-tight">98AB 高球隊｜計分與差點自動化系統</h1>
+        <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+          只需輸入「總桿」，系統自動計算淨桿、名次、差點調整與賽後新差點（資料已同步至 2026-11-07 楊梅賽後）
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="sync-badge" class="px-2.5 py-1 text-xs rounded-full border border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)]">連線檢查中...</span>
+        <button id="btn-cloud-config" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-80 transition cursor-pointer">Google 試算表設定</button>
+        <button id="btn-cloud-config" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-80 transition cursor-pointer">Google 試算表設定</button>
+        <button id="btn-export-csv" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-80 transition cursor-pointer">
+          匯出 Excel (CSV)
+        </button>
+        <button id="btn-reset-data" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer">
+          重設為原始資料
+        </button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="flex items-center gap-2 overflow-x-auto whitespace-nowrap border-b border-[var(--border)] pb-2 text-sm">
+      <button data-tab="entry" class="tab-btn px-3.5 py-1.5 rounded-lg font-medium bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">
+        本次計分輸入
+      </button>
+      <button data-tab="players" class="tab-btn px-3.5 py-1.5 rounded-lg font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
+        隊員差點總覽 (24)
+      </button>
+      <button data-tab="history" class="tab-btn px-3.5 py-1.5 rounded-lg font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
+        歷史賽事紀錄
+      </button>
+    </nav>
+
+    <!-- TAB 1: Score Entry -->
+    <section id="tab-entry" class="space-y-4">
+      <!-- Event & Rule Config -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+        <!-- Event Info Card -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold">賽事設定</h2>
+            <button id="btn-new-event" class="text-xs text-[var(--link)] hover:underline cursor-pointer">+ 新增場次</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <label class="space-y-1">
+              <span class="text-[var(--muted-foreground)] block">比賽日期</span>
+              <input id="ev-date" type="date" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-[var(--muted-foreground)] block">球場名稱</span>
+              <input id="ev-course" type="text" placeholder="例如：揚昇" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs" />
+            </label>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <label class="space-y-1">
+              <span class="text-[var(--muted-foreground)] block">標準桿 (Par)</span>
+              <input id="ev-par" type="number" value="72" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs tabular-nums" />
+            </label>
+            <div class="space-y-1">
+              <span class="text-[var(--muted-foreground)] block">參賽人數</span>
+              <div id="ev-count" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs font-mono tabular-nums">0 人</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Official Rule Config Card -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5 lg:col-span-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">差桿調整標準（內湖科技園區高爾夫球聯誼會 991016 制定）</h2>
+            <label class="flex items-center gap-1.5 text-xs cursor-pointer text-[var(--muted-foreground)]">
+              <input id="rule-round-hcp" type="checkbox" checked class="accent-[var(--primary)]" />
+              <span>依賽前差點「四捨五入」決定級距</span>
+            </label>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-center border-collapse text-xs border border-[var(--border)]">
+              <thead>
+                <tr class="bg-[var(--content)] text-[var(--muted-foreground)]">
+                  <th class="py-1.5 px-2 border border-[var(--border)] font-medium">名次 / 差桿</th>
+                  <th class="py-1.5 px-2 border border-[var(--border)] font-medium">0–9</th>
+                  <th class="py-1.5 px-2 border border-[var(--border)] font-medium">10–19</th>
+                  <th class="py-1.5 px-2 border border-[var(--border)] font-medium">20–28</th>
+                  <th class="py-1.5 px-2 border border-[var(--border)] font-medium">29–36</th>
+                </tr>
+              </thead>
+              <tbody class="font-mono tabular-nums">
+                <tr>
+                  <td class="py-1 px-2 border border-[var(--border)] font-sans font-medium">冠軍 (第1名)</td>
+                  <td class="py-1 px-2 border border-[var(--border)]">-1</td>
+                  <td class="py-1 px-2 border border-[var(--border)]">-2</td>
+                  <td class="py-1 px-2 border border-[var(--border)]">-3</td>
+                  <td class="py-1 px-2 border border-[var(--border)]">-4</td>
+                </tr>
+                <tr>
+                  <td class="py-1 px-2 border border-[var(--border)] font-sans font-medium">亞軍 (第2名)</td>
+                  <td class="py-1 px-2 border border-[var(--border)]">0</td>
+                  <td class="py-1 px-2 border border-[var(--border)]">-1</td>
+                  <td class="py-1 px-2 border border-[var(--border)]">-2</td>
+                  <td class="py-1 px-2 border border-[var(--border)]">-3</td>
+                </tr>
+                <tr>
+                  <td class="py-1 px-2 border border-[var(--border)] font-sans font-medium">季軍 (第3名)</td>
+                  <td class="py-1 px-2 border border-[var(--border)]">0</td>
+                  <td class="py-1 px-2 border border-[var(--border)]">0</td>
+                  <td class="py-1 px-2 border border-[var(--border)]">-1</td>
+                  <td class="py-1 px-2 border border-[var(--border)]">-2</td>
+                </tr>
+                <tr class="bg-[var(--content)]/50">
+                  <td class="py-1 px-2 border border-[var(--border)] font-sans font-medium">低於標準桿調整數</td>
+                  <td class="py-1 px-2 border border-[var(--border)]">1/3</td>
+                  <td class="py-1 px-2 border border-[var(--border)]">1/2</td>
+                  <td class="py-1 px-2 border border-[var(--border)]">2/3</td>
+                  <td class="py-1 px-2 border border-[var(--border)]">全部</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs text-[var(--muted-foreground)]">
+            <span>同淨桿比序：差桿少者為先 → 後九洞 (IN) 少者為先 → 第18洞起逐洞倒數。</span>
+            <button id="btn-save-event" class="px-4 py-1.5 rounded-lg font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+              儲存本次成績並更新差點
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Podium Summary -->
+      <div id="podium-bar" class="grid grid-cols-1 sm:grid-cols-3 gap-3 hidden"></div>
+
+      <!-- Score Entry Table -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+        <div class="px-4 py-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h3 class="text-sm font-semibold">隊員計分表</h3>
+            <span id="save-status" class="text-xs text-[var(--success)] hidden">已儲存並更新差點</span>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <input id="search-player" type="text" placeholder="搜尋隊員姓名..." class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs w-36 sm:w-44" />
+            <label class="flex items-center gap-1 cursor-pointer text-[var(--muted-foreground)]">
+              <input id="filter-entered" type="checkbox" class="accent-[var(--primary)]" />
+              <span>僅顯示已輸入</span>
+            </label>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="border-b border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)] text-xs">
+                <th class="py-2.5 px-3 font-medium">隊員</th>
+                <th class="py-2.5 px-3 font-medium text-right">賽前差點</th>
+                <th class="py-2.5 px-3 font-medium text-center w-28">總桿 (輸入)</th>
+                <th class="py-2.5 px-3 font-medium text-right">淨桿</th>
+                <th class="py-2.5 px-3 font-medium text-center">名次</th>
+                <th class="py-2.5 px-3 font-medium text-center w-28">差點調整</th>
+                <th class="py-2.5 px-3 font-medium text-right">賽後新差點</th>
+              </tr>
+            </thead>
+            <tbody id="entry-tbody" class="divide-y divide-[var(--border)]"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Players Overview -->
+    <section id="tab-players" class="hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold">隊員目前差點總覽</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">點擊差點可直接修改；新增隊員會自動加入計分表。</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="new-player-name" type="text" placeholder="新隊員姓名" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs w-28" />
+          <input id="new-player-hcp" type="number" step="0.1" placeholder="初始差點 (如 36)" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs w-32" />
+          <button id="btn-add-player" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium cursor-pointer">
+            + 新增隊員
+          </button>
+        </div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="border-b border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)] text-xs">
+                <th class="py-2.5 px-3 font-medium">#</th>
+                <th class="py-2.5 px-3 font-medium">隊員</th>
+                <th class="py-2.5 px-3 font-medium text-right">目前差點</th>
+                <th class="py-2.5 px-3 font-medium text-right">2025-2026 出賽</th>
+                <th class="py-2.5 px-3 font-medium text-right">最佳總桿</th>
+                <th class="py-2.5 px-3 font-medium text-right">最佳淨桿</th>
+                <th class="py-2.5 px-3 font-medium text-right">最近出賽</th>
+              </tr>
+            </thead>
+            <tbody id="players-tbody" class="divide-y divide-[var(--border)]"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: History -->
+    <section id="tab-history" class="hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-sm font-semibold">歷史賽事成績查詢 (2025–2026)</h2>
+        <select id="history-select" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs sm:text-sm"></select>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="border-b border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)] text-xs">
+                <th class="py-2.5 px-3 font-medium">名次</th>
+                <th class="py-2.5 px-3 font-medium">隊員</th>
+                <th class="py-2.5 px-3 font-medium text-right">總桿</th>
+                <th class="py-2.5 px-3 font-medium text-right">淨桿</th>
+                <th class="py-2.5 px-3 font-medium text-right">差點調整</th>
+                <th class="py-2.5 px-3 font-medium text-right">賽後新差點</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody" class="divide-y divide-[var(--border)]"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const INITIAL_DATA = {"players":[{"col":5,"name":"曾炳南","handicap":13.5},{"col":6,"name":"林建儒","handicap":14.93},{"col":7,"name":"張煌義","handicap":11.5},{"col":8,"name":"羅大鈞","handicap":14.7},{"col":9,"name":"李圍正","handicap":10.0},{"col":10,"name":"胡青中","handicap":13.83},{"col":11,"name":"陳志遠","handicap":12.35},{"col":12,"name":"柏鴻輝","handicap":19.88},{"col":13,"name":"蔡馨暳","handicap":16.78},{"col":14,"name":"劉漢興","handicap":19.34},{"col":15,"name":"李肇宗","handicap":23.0},{"col":16,"name":"黃國煌","handicap":23.01},{"col":17,"name":"陳長星","handicap":26.64},{"col":18,"name":"姚翠玲","handicap":18.43},{"col":19,"name":"范清銘","handicap":27.91},{"col":20,"name":"魏國華","handicap":21.82},{"col":21,"name":"陳錦富","handicap":32.36},{"col":22,"name":"古雅姈","handicap":23.58},{"col":23,"name":"林湘怡","handicap":25.41},{"col":24,"name":"吳國志","handicap":36.0},{"col":25,"name":"詹旭瑞","handicap":36.0},{"col":26,"name":"程紫珊","handicap":22.98},{"col":27,"name":"梁嬋女","handicap":36.0},{"col":28,"name":"王正大","handicap":36.0}],"events":[{"date":"2025-02-08","course":"再興","par":72,"scores":{"林建儒":{"gross":88,"net":76.65,"rank":null,"adj":null,"new_hcp":10.35},"張煌義":{"gross":91,"net":77.96,"rank":null,"adj":null,"new_hcp":12.04},"羅大鈞":{"gross":96,"net":81.6,"rank":"BB","adj":null,"new_hcp":13.4},"李圍正":{"gross":95,"net":80.95,"rank":null,"adj":null,"new_hcp":13.05},"胡青中":{"gross":95,"net":87.3,"rank":null,"adj":null,"new_hcp":6.7},"陳志遠":{"gross":90,"net":69.75,"rank":2,"adj":17.12,"new_hcp":17.12},"蔡馨暳":{"gross":97,"net":72.7,"rank":3,"adj":23.3,"new_hcp":23.3},"姚翠玲":{"gross":97,"net":65.55,"rank":1,"adj":23.23,"new_hcp":23.23},"范清銘":{"gross":108,"net":75.89,"rank":null,"adj":null,"new_hcp":31.11}}},{"date":"2025-03-01","course":"老爺","par":72,"scores":{"林建儒":{"gross":88,"net":77.65,"rank":null,"adj":null,"new_hcp":10.35},"張煌義":{"gross":85,"net":72.96,"rank":null,"adj":null,"new_hcp":12.04},"羅大鈞":{"gross":97,"net":83.6,"rank":null,"adj":null,"new_hcp":13.4},"李圍正":{"gross":85,"net":71.95,"rank":null,"adj":null,"new_hcp":13.05},"胡青中":{"gross":92,"net":85.3,"rank":null,"adj":null,"new_hcp":6.7},"陳志遠":{"gross":86,"net":68.88,"rank":2,"adj":-2.56,"new_hcp":14.56},"柏鴻輝":{"gross":96,"net":75.9,"rank":null,"adj":null,"new_hcp":20.1},"蔡馨暳":{"gross":104,"net":80.7,"rank":"BB","adj":null,"new_hcp":23.3},"劉漢興":{"gross":90,"net":66.3,"rank":1,"adj":-5.85,"new_hcp":17.85},"李肇宗":{"gross":100,"net":71.5,"rank":3,"adj":-2.25,"new_hcp":26.25},"黃國煌":{"gross":98,"net":78.22,"rank":null,"adj":null,"new_hcp":19.78},"范清銘":{"gross":104,"net":72.89,"rank":null,"adj":null,"new_hcp":31.11},"魏國華":{"gross":105,"net":79.19,"rank":null,"adj":null,"new_hcp":25.81}}},{"date":"2025-04-16","course":"東華","par":72,"scores":{"林建儒":{"gross":90,"net":79.65,"rank":3,"adj":0.0,"new_hcp":10.35},"李圍正":{"gross":93,"net":79.95,"rank":null,"adj":null,"new_hcp":13.05},"胡青中":{"gross":93,"net":86.3,"rank":null,"adj":null,"new_hcp":6.7},"陳志遠":{"gross":84,"net":69.44,"rank":1,"adj":-3.28,"new_hcp":11.28},"劉漢興":{"gross":104,"net":86.15,"rank":"BB","adj":null,"new_hcp":17.85},"范清銘":{"gross":110,"net":78.89,"rank":2,"adj":-3.0,"new_hcp":28.11},"魏國華":{"gross":106,"net":80.19,"rank":null,"adj":null,"new_hcp":25.81},"陳錦富":{"gross":121,"net":88.0,"rank":null,"adj":null,"new_hcp":33.0}}},{"date":"2025-05-14","course":"再興","par":72,"scores":{"林建儒":{"gross":85,"net":74.65,"rank":2,"adj":9.35,"new_hcp":9.35},"羅大鈞":{"gross":94,"net":80.6,"rank":"BB 跳過","adj":null,"new_hcp":13.4},"李圍正":{"gross":90,"net":76.95,"rank":null,"adj":null,"new_hcp":13.05},"胡青中":{"gross":88,"net":81.3,"rank":"BB 跳過","adj":null,"new_hcp":6.7},"蔡馨暳":{"gross":93,"net":69.7,"rank":1,"adj":19.15,"new_hcp":19.15},"劉漢興":{"gross":100,"net":82.15,"rank":"BB 跳過","adj":null,"new_hcp":17.85},"李肇宗":{"gross":103,"net":76.75,"rank":3,"adj":25.25,"new_hcp":25.25},"黃國煌":{"gross":107,"net":87.22,"rank":null,"adj":null,"new_hcp":19.78},"陳長星":{"gross":101,"net":77.9,"rank":null,"adj":null,"new_hcp":23.1},"范清銘":{"gross":108,"net":79.89,"rank":"BB","adj":null,"new_hcp":28.11},"古雅姈":{"gross":108,"net":null,"rank":null,"adj":null,"new_hcp":null},"林湘怡":{"gross":111,"net":null,"rank":null,"adj":null,"new_hcp":null}}},{"date":"2025-06-18","course":"老爺","par":72,"scores":{"林建儒":{"gross":87,"net":73.4,"rank":null,"adj":null,"new_hcp":13.6},"張煌義":{"gross":87,"net":74.7,"rank":null,"adj":null,"new_hcp":12.3},"羅大鈞":{"gross":90,"net":71.82,"rank":3,"adj":-0.09,"new_hcp":18.09},"李圍正":{"gross":87,"net":71.7,"rank":2,"adj":-1.15,"new_hcp":14.15},"胡青中":{"gross":87,"net":72.8,"rank":null,"adj":null,"new_hcp":14.2},"陳志遠":{"gross":95,"net":77.64,"rank":null,"adj":null,"new_hcp":17.36},"蔡馨暳":{"gross":94,"net":65.84,"rank":1,"adj":-7.08,"new_hcp":21.08},"劉漢興":{"gross":99,"net":74.92,"rank":null,"adj":null,"new_hcp":24.07},"范清銘":{"gross":109,"net":77.61,"rank":null,"adj":null,"new_hcp":31.39},"古雅姈":{"gross":103,"net":null,"rank":null,"adj":null,"new_hcp":null},"林湘怡":{"gross":108,"net":null,"rank":null,"adj":null,"new_hcp":null}}},{"date":"2025-08-14","course":"楊梅","par":72,"scores":{"林建儒":{"gross":82,"net":68.4,"rank":null,"adj":null,"new_hcp":13.6},"羅大鈞":{"gross":84,"net":65.91,"rank":2,"adj":-4.04,"new_hcp":14.04},"李圍正":{"gross":87,"net":72.85,"rank":null,"adj":null,"new_hcp":14.15},"陳志遠":{"gross":85,"net":67.64,"rank":3,"adj":-2.18,"new_hcp":15.18},"蔡馨暳":{"gross":95,"net":73.92,"rank":null,"adj":null,"new_hcp":21.08},"劉漢興":{"gross":89,"net":64.92,"rank":1,"adj":-6.54,"new_hcp":17.54},"黃國煌":{"gross":99,"net":72.9,"rank":null,"adj":null,"new_hcp":26.1},"范清銘":{"gross":102,"net":70.61,"rank":null,"adj":null,"new_hcp":31.39},"林湘怡":{"gross":103,"net":103.0,"rank":null,"adj":null,"new_hcp":null}}},{"date":"2025-09-03","course":"林口","par":72,"scores":{"林建儒":{"gross":92,"net":78.4,"rank":null,"adj":null,"new_hcp":13.6},"張煌義":{"gross":87,"net":74.7,"rank":null,"adj":null,"new_hcp":12.3},"羅大鈞":{"gross":89,"net":74.95,"rank":null,"adj":null,"new_hcp":14.04},"李圍正":{"gross":82,"net":67.85,"rank":1,"adj":-4.08,"new_hcp":10.07},"胡青中":{"gross":99,"net":84.8,"rank":null,"adj":null,"new_hcp":14.2},"陳志遠":{"gross":90,"net":74.82,"rank":null,"adj":null,"new_hcp":15.18},"柏鴻輝":{"gross":93,"net":72.66,"rank":3,"adj":-1.0,"new_hcp":19.34},"劉漢興":{"gross":98,"net":80.46,"rank":null,"adj":null,"new_hcp":17.54},"李肇宗":{"gross":117,"net":88.35,"rank":null,"adj":null,"new_hcp":28.65},"黃國煌":{"gross":96,"net":69.9,"rank":2,"adj":-3.05,"new_hcp":23.05},"陳長星":{"gross":104,"net":78.8,"rank":null,"adj":null,"new_hcp":25.2},"范清銘":{"gross":106,"net":74.61,"rank":null,"adj":null,"new_hcp":31.39},"陳錦富":{"gross":113,"net":77.0,"rank":null,"adj":null,"new_hcp":36.0}}},{"date":"2025-10-08","course":"老爺","par":72,"scores":{"羅大鈞":{"gross":87,"net":72.95,"rank":3,"adj":0.0,"new_hcp":14.04},"胡青中":{"gross":89,"net":74.8,"rank":null,"adj":null,"new_hcp":14.2},"陳志遠":{"gross":87,"net":71.82,"rank":2,"adj":-1.09,"new_hcp":14.09},"劉漢興":{"gross":98,"net":80.46,"rank":null,"adj":null,"new_hcp":17.54},"范清銘":{"gross":114,"net":82.61,"rank":null,"adj":null,"new_hcp":31.39},"古雅姈":{"gross":104,"net":104.0,"rank":null,"adj":null,"new_hcp":30.15},"林湘怡":{"gross":104,"net":71.0,"rank":1,"adj":-4.5,"new_hcp":28.5}}},{"date":"2025-11-01","course":"再興","par":72,"scores":{"羅大鈞":{"gross":91,"net":76.95,"rank":3,"adj":0.0,"new_hcp":14.04},"李圍正":{"gross":89,"net":78.92,"rank":null,"adj":null,"new_hcp":10.07},"陳志遠":{"gross":89,"net":74.91,"rank":2,"adj":-1.0,"new_hcp":13.09},"劉漢興":{"gross":101,"net":83.46,"rank":null,"adj":null,"new_hcp":17.54},"姚翠玲":{"gross":98,"net":72.8,"rank":"不計入","adj":null,"new_hcp":25.2},"范清銘":{"gross":115,"net":83.61,"rank":null,"adj":null,"new_hcp":31.39},"魏國華":{"gross":97,"net":67.3,"rank":1,"adj":-6.35,"new_hcp":23.35}}},{"date":"2026-01-17","course":"立益","par":72,"scores":{"林建儒":{"gross":95,"net":81.4,"rank":null,"adj":null,"new_hcp":13.6},"張煌義":{"gross":87,"net":74.7,"rank":null,"adj":null,"new_hcp":12.3},"羅大鈞":{"gross":90,"net":75.95,"rank":null,"adj":null,"new_hcp":14.04},"李圍正":{"gross":97,"net":86.92,"rank":null,"adj":null,"new_hcp":10.07},"胡青中":{"gross":94,"net":79.8,"rank":null,"adj":null,"new_hcp":14.2},"陳志遠":{"gross":91,"net":77.91,"rank":null,"adj":null,"new_hcp":13.09},"柏鴻輝":{"gross":97,"net":77.66,"rank":null,"adj":null,"new_hcp":19.34},"蔡馨暳":{"gross":90,"net":68.92,"rank":2,"adj":-4.05,"new_hcp":17.03},"劉漢興":{"gross":94,"net":76.46,"rank":null,"adj":null,"new_hcp":17.54},"姚翠玲":{"gross":108,"net":82.8,"rank":"不計入","adj":null,"new_hcp":25.2},"范清銘":{"gross":108,"net":76.61,"rank":null,"adj":null,"new_hcp":31.39},"魏國華":{"gross":95,"net":71.65,"rank":3,"adj":-1.23,"new_hcp":22.12},"古雅姈":{"gross":97,"net":66.85,"rank":1,"adj":-9.15,"new_hcp":21.0},"林湘怡":{"gross":103,"net":74.5,"rank":null,"adj":null,"new_hcp":28.5},"程紫珊":{"gross":99,"net":77.5,"rank":null,"adj":null,"new_hcp":21.5}}},{"date":"2026-03-14","course":"揚昇","par":72,"scores":{"林建儒":{"gross":98,"net":84.4,"rank":null,"adj":null,"new_hcp":13.6},"張煌義":{"gross":95,"net":82.7,"rank":null,"adj":null,"new_hcp":12.3},"羅大鈞":{"gross":95,"net":80.95,"rank":null,"adj":null,"new_hcp":14.04},"胡青中":{"gross":87,"net":72.8,"rank":2,"adj":-1.0,"new_hcp":13.2},"陳志遠":{"gross":100,"net":86.91,"rank":null,"adj":null,"new_hcp":13.09},"蔡馨暳":{"gross":93,"net":75.97,"rank":3,"adj":0.0,"new_hcp":17.03},"范清銘":{"gross":101,"net":69.61,"rank":1,"adj":-6.39,"new_hcp":25.0},"魏國華":{"gross":109,"net":86.88,"rank":null,"adj":8.92,"new_hcp":31.04},"古雅姈":{"gross":106,"net":85.0,"rank":null,"adj":null,"new_hcp":21.0},"林湘怡":{"gross":113,"net":84.5,"rank":null,"adj":null,"new_hcp":28.5},"程紫珊":{"gross":101,"net":79.5,"rank":null,"adj":null,"new_hcp":21.5}}},{"date":"2026-06-06","course":"再興","par":72,"scores":{"林建儒":{"gross":85,"net":70.07,"rank":4,"adj":null,"new_hcp":14.93},"胡青中":{"gross":93,"net":78.17,"rank":7,"adj":null,"new_hcp":14.83},"陳志遠":{"gross":84,"net":69.31,"rank":2,"adj":-2.35,"new_hcp":12.35},"柏鴻輝":{"gross":97,"net":77.12,"rank":6,"adj":null,"new_hcp":19.88},"蔡馨暳":{"gross":96,"net":78.22,"rank":8,"adj":null,"new_hcp":17.78},"李肇宗":{"gross":103,"net":69.61,"rank":3,"adj":-4.39,"new_hcp":29.0},"黃國煌":{"gross":100,"net":76.99,"rank":5,"adj":null,"new_hcp":23.01},"姚翠玲":{"gross":91,"net":64.72,"rank":1,"adj":-7.85,"new_hcp":18.43},"魏國華":{"gross":110,"net":81.18,"rank":9,"adj":null,"new_hcp":28.82}}},{"date":"2026-07-04","course":"楊梅","par":72,"scores":{"李圍正":{"gross":89,"net":77.0,"rank":6,"adj":null,"new_hcp":12.0},"胡青中":{"gross":89,"net":74.17,"rank":3,"adj":0.0,"new_hcp":14.83},"陳志遠":{"gross":88,"net":75.65,"rank":5,"adj":null,"new_hcp":12.35},"柏鴻輝":{"gross":105,"net":85.12,"rank":9,"adj":null,"new_hcp":19.88},"蔡馨暳":{"gross":93,"net":75.22,"rank":4,"adj":null,"new_hcp":17.78},"劉漢興":{"gross":99,"net":79.66,"rank":8,"adj":null,"new_hcp":19.34},"李肇宗":{"gross":99,"net":70.0,"rank":1,"adj":-6.0,"new_hcp":23.0},"姚翠玲":{"gross":106,"net":87.57,"rank":10,"adj":null,"new_hcp":18.43},"魏國華":{"gross":101,"net":72.18,"rank":2,"adj":-3.0,"new_hcp":25.82},"梁嬋女":{"gross":115,"net":79.0,"rank":7,"adj":null,"new_hcp":36.0}}},{"date":"2026-08-15","course":"新豐","par":72,"scores":{"林建儒":{"gross":99,"net":84.07,"rank":4,"adj":null,"new_hcp":14.93},"胡青中":{"gross":93,"net":78.17,"rank":2,"adj":-1.0,"new_hcp":13.83},"蔡馨暳":{"gross":101,"net":83.22,"rank":3,"adj":0.0,"new_hcp":17.78},"劉漢興":{"gross":105,"net":85.66,"rank":5,"adj":null,"new_hcp":19.34},"姚翠玲":{"gross":111,"net":92.57,"rank":6,"adj":null,"new_hcp":18.43},"魏國華":{"gross":99,"net":73.18,"rank":1,"adj":-3.0,"new_hcp":22.82}}},{"date":"2026-09-12","course":"台北","par":72,"scores":{"張煌義":{"gross":93,"net":79.5,"rank":6,"adj":null,"new_hcp":13.5},"李圍正":{"gross":88,"net":76.0,"rank":2,"adj":-1.0,"new_hcp":11.0},"柏鴻輝":{"gross":100,"net":80.12,"rank":7,"adj":null,"new_hcp":19.88},"蔡馨暳":{"gross":110,"net":92.22,"rank":9,"adj":null,"new_hcp":17.78},"李肇宗":{"gross":101,"net":78.0,"rank":5,"adj":null,"new_hcp":23.0},"姚翠玲":{"gross":99,"net":80.57,"rank":8,"adj":null,"new_hcp":18.43},"魏國華":{"gross":100,"net":77.18,"rank":3,"adj":-1.0,"new_hcp":21.82},"陳錦富":{"gross":114,"net":77.64,"rank":4,"adj":null,"new_hcp":36.36},"林湘怡":{"gross":104,"net":74.59,"rank":1,"adj":-4.0,"new_hcp":25.41},"梁嬋女":{"gross":132,"net":96.0,"rank":10,"adj":null,"new_hcp":36.0}}},{"date":"2026-10-10","course":"台北","par":72,"scores":{"林建儒":{"gross":92,"net":77.07,"rank":3,"adj":0.0,"new_hcp":14.93},"張煌義":{"gross":86,"net":72.5,"rank":1,"adj":-2.0,"new_hcp":11.5},"羅大鈞":{"gross":93,"net":78.3,"rank":null,"adj":null,"new_hcp":14.7},"李圍正":{"gross":91,"net":80.0,"rank":null,"adj":null,"new_hcp":11.0},"陳志遠":{"gross":107,"net":94.65,"rank":null,"adj":null,"new_hcp":12.35},"蔡馨暳":{"gross":92,"net":74.22,"rank":2,"adj":-1.0,"new_hcp":16.78},"劉漢興":{"gross":106,"net":86.66,"rank":null,"adj":null,"new_hcp":19.34},"黃國煌":{"gross":106,"net":82.99,"rank":null,"adj":null,"new_hcp":23.01},"姚翠玲":{"gross":99,"net":80.57,"rank":null,"adj":null,"new_hcp":18.43},"范清銘":{"gross":109,"net":81.09,"rank":null,"adj":null,"new_hcp":27.91},"魏國華":{"gross":104,"net":82.18,"rank":null,"adj":null,"new_hcp":21.82},"陳錦富":{"gross":119,"net":82.64,"rank":null,"adj":null,"new_hcp":36.36},"林湘怡":{"gross":105,"net":79.59,"rank":null,"adj":null,"new_hcp":25.41}}},{"date":"2026-11-07","course":"楊梅","par":72,"scores":{"羅大鈞":{"gross":90,"net":75.3,"rank":3,"adj":null,"new_hcp":14.7},"李圍正":{"gross":86,"net":75.0,"rank":2,"adj":-1.0,"new_hcp":10.0},"柏鴻輝":{"gross":101,"net":81.12,"rank":5,"adj":null,"new_hcp":19.88},"蔡馨暳":{"gross":95,"net":78.22,"rank":4,"adj":null,"new_hcp":16.78},"劉漢興":{"gross":103,"net":83.66,"rank":7,"adj":null,"new_hcp":19.34},"魏國華":{"gross":104,"net":82.18,"rank":6,"adj":null,"new_hcp":21.82},"陳錦富":{"gross":109,"net":72.64,"rank":1,"adj":-4.0,"new_hcp":32.36}}},{"date":"2026-12-12","course":"揚昇","par":72,"scores":{}}]};
+
+    const STORAGE_KEY = '98ab_golf_state_v1';
+    let state = loadState();
+    let draftGross = {};      // { playerName: number | null }
+    let manualAdj = {};       // { playerName: number | null }
+
+    const DEFAULT_GAS_URL = '';
+    const GAS_URL_KEY = '98ab_gas_url_v1';
+    const GAS_PIN_KEY = '98ab_gas_pin_v1';
+    const DEFAULT_GAS_URL = '';
+    const GAS_URL_KEY = '98ab_gas_url_v1';
+    const GAS_PIN_KEY = '98ab_gas_pin_v1';
+    let serverMode = false;
+
+    function getGasUrl() {
+      const u = new URLSearchParams(window.location.search).get('gas');
+      if (u) { localStorage.setItem(GAS_URL_KEY, u); return u; }
+      return localStorage.getItem(GAS_URL_KEY) || DEFAULT_GAS_URL;
+    }
+
+    function loadState() {
+      try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) return JSON.parse(raw); } catch (e) {}
+      return JSON.parse(JSON.stringify(INITIAL_DATA));
+    }
+
+    function setBadge(text, ok) {
+      const b = document.getElementById('sync-badge');
+      b.textContent = text;
+      b.className = ok ? 'px-2.5 py-1 text-xs rounded-full border border-[var(--success)] text-[var(--success)]' : 'px-2.5 py-1 text-xs rounded-full border border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)]';
+    }
+
+    async function syncFromServer() {
+      const gasUrl = getGasUrl();
+      if (gasUrl) {
+        try {
+          const res = await fetch(gasUrl, { cache: 'no-store' });
+          const data = await res.json();
+          if (data && data.ok) {
+            serverMode = 'gas';
+            if (data.state && Array.isArray(data.state.players)) {
+              state = data.state;
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+              const cloudModal = document.getElementById('cloud-modal');
+    document.getElementById('btn-cloud-config').addEventListener('click', () => {
+      document.getElementById('input-gas-url').value = getGasUrl();
+      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
+      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
+    document.getElementById('btn-save-gas').addEventListener('click', async () => {
+      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
+      if (u) localStorage.setItem(GAS_URL_KEY, u);
+      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      await syncFromServer();
+    });
+    document.getElementById('btn-clear-gas').addEventListener('click', () => {
+      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      syncFromServer();
+    });
+    initCurrentEvent(); renderPlayers(); renderHistory();
+            } else {
+              await pushToGas(state, true);
+            }
+            setBadge('Google 試算表已連線', true);
+            return;
+          }
+        } catch (e) { console.warn('GAS sync failed:', e); }
+      }
+      try {
+        const res = await fetch('/api/state', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.players)) {
+            serverMode = 'node'; state = data;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            const cloudModal = document.getElementById('cloud-modal');
+    document.getElementById('btn-cloud-config').addEventListener('click', () => {
+      document.getElementById('input-gas-url').value = getGasUrl();
+      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
+      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
+    document.getElementById('btn-save-gas').addEventListener('click', async () => {
+      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
+      if (u) localStorage.setItem(GAS_URL_KEY, u);
+      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      await syncFromServer();
+    });
+    document.getElementById('btn-clear-gas').addEventListener('click', () => {
+      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      syncFromServer();
+    });
+    initCurrentEvent(); renderPlayers(); renderHistory();
+            setBadge('伺服器已連線 (多人同步)', true);
+            return;
+          }
+        }
+      } catch (_) {}
+      serverMode = false; setBadge('單機瀏覽器模式', false);
+    }
+
+    async function pushToGas(nextState, silent = false) {
+      const gasUrl = getGasUrl();
+      if (!gasUrl) return false;
+      let pin = localStorage.getItem(GAS_PIN_KEY) || '';
+      if (!pin && !silent) {
+        pin = window.prompt('請輸入管理密碼 (PIN) 以寫入 Google 試算表：') || '';
+        if (pin) localStorage.setItem(GAS_PIN_KEY, pin);
+      }
+      const res = await fetch(gasUrl, { method: 'POST', body: JSON.stringify({ pin, state: nextState }) });
+      const json = await res.json();
+      if (!json.ok && !silent) { localStorage.removeItem(GAS_PIN_KEY); alert('寫入失敗：' + (json.error || '未知錯誤')); return false; }
+      return !!json.ok;
+    }
+
+    async function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (serverMode === 'gas') { try { await pushToGas(state, false); } catch (e) { alert('寫入失敗：' + e.message); } }
+      else if (serverMode === 'node') { try { await fetch('/api/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state) }); } catch (e) {} }
+    }
+
+    // Initialize draft from latest empty/upcoming event
+    function initCurrentEvent() {
+      const last = state.events[state.events.length - 1];
+      document.getElementById('ev-date').value = last?.date || '2026-12-12';
+      document.getElementById('ev-course').value = last?.course || '揚昇';
+      document.getElementById('ev-par').value = last?.par || 72;
+      draftGross = {};
+      manualAdj = {};
+      if (last && last.scores) {
+        Object.entries(last.scores).forEach(([name, s]) => {
+          if (s.gross != null) draftGross[name] = s.gross;
+          if (s.adj != null) manualAdj[name] = s.adj;
+        });
+      }
+      renderEntry();
+    }
+
+    function getTier(hcp, useRound) {
+      const val = useRound ? Math.round(hcp) : Math.floor(hcp);
+      if (val <= 9) return { label: '0–9', r1: -1, r2: 0, r3: 0, ratio: 1 / 3, ratioLabel: '1/3' };
+      if (val <= 19) return { label: '10–19', r1: -2, r2: -1, r3: 0, ratio: 1 / 2, ratioLabel: '1/2' };
+      if (val <= 28) return { label: '20–28', r1: -3, r2: -2, r3: -1, ratio: 2 / 3, ratioLabel: '2/3' };
+      return { label: '29–36', r1: -4, r2: -3, r3: -2, ratio: 1, ratioLabel: '全部' };
+    }
+
+    function computeResults() {
+      const par = parseFloat(document.getElementById('ev-par').value) || 72;
+      const useRound = document.getElementById('rule-round-hcp').checked;
+
+      const entered = state.players
+        .filter(p => draftGross[p.name] != null && draftGross[p.name] !== '' && !isNaN(draftGross[p.name]))
+        .map(p => {
+          const gross = Number(draftGross[p.name]);
+          const hcp = Math.min(36, Number(p.handicap ?? 36));
+          const net = +(gross - hcp).toFixed(2);
+          return { name: p.name, hcp, gross, net };
+        });
+
+      // Tie-breaker: 1. Net score asc, 2. Handicap asc, 3. Gross score asc
+      entered.sort((a, b) => {
+        if (a.net !== b.net) return a.net - b.net;
+        if (a.hcp !== b.hcp) return a.hcp - b.hcp;
+        return a.gross - b.gross;
+      });
+
+      const byName = {};
+      entered.forEach((item, idx) => {
+        const rank = idx + 1;
+        const tier = getTier(item.hcp, useRound);
+        let rankDeduct = 0;
+        if (rank === 1) rankDeduct = tier.r1;
+        else if (rank === 2) rankDeduct = tier.r2;
+        else if (rank === 3) rankDeduct = tier.r3;
+
+        let underParDeduct = 0;
+        if (rank <= 3 && item.net < par) {
+          underParDeduct = -((par - item.net) * tier.ratio);
+        }
+
+        const autoAdj = +(rankDeduct + underParDeduct).toFixed(2);
+        const hasManual = manualAdj[item.name] !== undefined && manualAdj[item.name] !== '' && manualAdj[item.name] !== null;
+        const adj = hasManual ? Number(manualAdj[item.name]) : autoAdj;
+        const newHcp = +Math.max(0, Math.min(36, item.hcp + adj)).toFixed(2);
+        const isBB = entered.length >= 4 && rank === entered.length - 1;
+
+        let note = '';
+        if (rank <= 3) {
+          const parts = [`級距${tier.label}`, `名次${rankDeduct}`];
+          if (underParDeduct < 0) parts.push(`低於${par}扣${underParDeduct.toFixed(2)}(${tier.ratioLabel})`);
+          note = parts.join(' · ');
+        }
+
+        byName[item.name] = { ...item, rank, tier, autoAdj, adj, hasManual, newHcp, isBB, note };
+      });
+
+      return { entered, byName };
+    }
+
+    function renderPodium(entered, byName) {
+      const podium = document.getElementById('podium-bar');
+      if (entered.length > 0) {
+        podium.classList.remove('hidden');
+        const medals = ['冠軍 (1st)', '亞軍 (2nd)', '季軍 (3rd)'];
+        podium.innerHTML = entered.slice(0, 3).map((item, i) => {
+          const res = byName[item.name];
+          return `
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 flex items-center justify-between">
+              <div>
+                <div class="text-xs text-[var(--muted-foreground)]">${medals[i]} · 級距 ${res.tier.label}</div>
+                <div class="text-base font-bold mt-0.5">${res.name}</div>
+                <div class="text-xs text-[var(--muted-foreground)] font-mono tabular-nums">總桿 ${res.gross} · 差點 ${res.hcp.toFixed(2)}</div>
+              </div>
+              <div class="text-right">
+                <div class="text-xs text-[var(--muted-foreground)]">淨桿</div>
+                <div class="text-lg font-bold font-mono tabular-nums text-[var(--primary)]">${res.net.toFixed(2)}</div>
+                <div class="text-xs font-mono tabular-nums ${res.adj < 0 ? 'text-[var(--success)]' : 'text-[var(--muted-foreground)]'}">
+                  調 ${res.adj > 0 ? '+' + res.adj : res.adj} → ${res.newHcp.toFixed(2)}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } else {
+        podium.classList.add('hidden');
+        podium.innerHTML = '';
+      }
+    }
+
+    function updateComputedUI() {
+      const { entered, byName } = computeResults();
+      document.getElementById('ev-count').textContent = `${entered.length} 人`;
+      renderPodium(entered, byName);
+
+      state.players.forEach(p => {
+        const row = document.querySelector(`tr[data-row-player="${p.name}"]`);
+        if (!row) return;
+        const res = byName[p.name];
+        row.classList.toggle('opacity-80', !res);
+
+        row.querySelector('.cell-net').textContent = res ? res.net.toFixed(2) : '—';
+
+        let rankBadge = '<span class="text-[var(--muted-foreground)]">—</span>';
+        if (res) {
+          if (res.rank === 1) rankBadge = '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">1 冠</span>';
+          else if (res.rank === 2) rankBadge = '<span class="px-2 py-0.5 rounded-full text-xs font-semibold border border-[var(--primary)] text-[var(--primary)]">2 亞</span>';
+          else if (res.rank === 3) rankBadge = '<span class="px-2 py-0.5 rounded-full text-xs font-semibold border border-[var(--border)]">3 季</span>';
+          else if (res.isBB) rankBadge = `<span class="px-2 py-0.5 rounded-full text-xs border border-[var(--warning)] text-[var(--warning)]">${res.rank} (BB)</span>`;
+          else rankBadge = `<span class="font-mono tabular-nums">${res.rank}</span>`;
+        }
+        row.querySelector('.cell-rank').innerHTML = rankBadge;
+
+        const adjWrap = row.querySelector('.cell-adj-wrap');
+        const adjDash = row.querySelector('.cell-adj-dash');
+        const adjInp = row.querySelector('.adj-input');
+        const adjNote = row.querySelector('.cell-adj-note');
+        if (res) {
+          adjWrap.classList.remove('hidden');
+          adjDash.classList.add('hidden');
+          if (document.activeElement !== adjInp) {
+            adjInp.value = res.hasManual ? manualAdj[p.name] : res.autoAdj;
+          }
+          adjInp.classList.toggle('border-[var(--warning)]', res.hasManual);
+          adjInp.classList.toggle('border-[var(--border)]', !res.hasManual);
+          adjNote.textContent = res.note || '';
+          adjNote.classList.toggle('hidden', !res.note);
+        } else {
+          adjWrap.classList.add('hidden');
+          adjDash.classList.remove('hidden');
+        }
+
+        const newHcpEl = row.querySelector('.cell-new-hcp');
+        newHcpEl.textContent = res ? res.newHcp.toFixed(2) : Number(p.handicap).toFixed(2);
+        newHcpEl.classList.toggle('text-[var(--primary)]', Boolean(res && res.adj !== 0));
+      });
+    }
+
+    function renderEntry() {
+      const { byName } = computeResults();
+      const q = document.getElementById('search-player').value.trim();
+      const onlyEntered = document.getElementById('filter-entered').checked;
+
+      const rows = state.players
+        .filter(p => (!q || p.name.includes(q)))
+        .filter(p => (!onlyEntered || byName[p.name]))
+        .map(p => {
+          const grossVal = draftGross[p.name] ?? '';
+          return `
+            <tr data-row-player="${p.name}" class="hover:bg-[var(--content)]/60 transition">
+              <td class="py-2 px-3 font-medium whitespace-nowrap">${p.name}</td>
+              <td class="py-2 px-3 text-right font-mono tabular-nums text-[var(--muted-foreground)]">${Number(p.handicap).toFixed(2)}</td>
+              <td class="py-2 px-3 text-center">
+                <input
+                  type="number"
+                  inputmode="numeric"
+                  data-player="${p.name}"
+                  value="${grossVal}"
+                  placeholder="—"
+                  class="gross-input w-20 px-2 py-1 text-center rounded-lg border border-[var(--border)] bg-[var(--content)] font-mono tabular-nums text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
+                />
+              </td>
+              <td class="cell-net py-2 px-3 text-right font-mono tabular-nums font-semibold">—</td>
+              <td class="cell-rank py-2 px-3 text-center">—</td>
+              <td class="py-2 px-3 text-center">
+                <div class="cell-adj-wrap hidden flex flex-col items-center gap-0.5">
+                  <input
+                    type="number"
+                    step="0.01"
+                    data-adj-player="${p.name}"
+                    value=""
+                    class="adj-input w-20 px-2 py-1 text-center rounded-lg border border-[var(--border)] bg-[var(--content)] font-mono tabular-nums text-xs"
+                  />
+                  <span class="cell-adj-note hidden text-xs text-[var(--muted-foreground)] whitespace-nowrap"></span>
+                </div>
+                <span class="cell-adj-dash text-[var(--muted-foreground)]">—</span>
+              </td>
+              <td class="cell-new-hcp py-2 px-3 text-right font-mono tabular-nums font-medium">
+                ${Number(p.handicap).toFixed(2)}
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+      document.getElementById('entry-tbody').innerHTML = rows;
+
+      document.querySelectorAll('.gross-input').forEach(inp => {
+        inp.addEventListener('input', e => {
+          const name = e.target.dataset.player;
+          const v = e.target.value;
+          draftGross[name] = v === '' ? null : Number(v);
+          updateComputedUI();
+        });
+      });
+
+      document.querySelectorAll('.adj-input').forEach(inp => {
+        inp.addEventListener('input', e => {
+          const name = e.target.dataset.adjPlayer;
+          const v = e.target.value;
+          manualAdj[name] = v === '' ? null : Number(v);
+          updateComputedUI();
+        });
+      });
+
+      updateComputedUI();
+    }
+
+    function renderPlayers() {
+      const rows = state.players.map((p, idx) => {
+        const games = state.events.filter(ev => ev.scores && ev.scores[p.name] && ev.scores[p.name].gross > 30);
+        const grosses = games.map(ev => ev.scores[p.name].gross).filter(x => typeof x === 'number');
+        const nets = games.map(ev => ev.scores[p.name].net).filter(x => typeof x === 'number');
+        const lastEv = games.length ? `${games[games.length - 1].date} ${games[games.length - 1].course}` : '—';
+        return `
+          <tr class="hover:bg-[var(--content)]/50">
+            <td class="py-2 px-3 text-[var(--muted-foreground)] font-mono tabular-nums">${idx + 1}</td>
+            <td class="py-2 px-3 font-medium">${p.name}</td>
+            <td class="py-2 px-3 text-right">
+              <input type="number" step="0.01" value="${Number(p.handicap).toFixed(2)}" data-edit-hcp="${p.name}"
+                class="edit-hcp-input w-20 px-2 py-1 text-right rounded border border-[var(--border)] bg-[var(--content)] font-mono tabular-nums text-xs" />
+            </td>
+            <td class="py-2 px-3 text-right font-mono tabular-nums">${games.length}</td>
+            <td class="py-2 px-3 text-right font-mono tabular-nums">${grosses.length ? Math.min(...grosses) : '—'}</td>
+            <td class="py-2 px-3 text-right font-mono tabular-nums">${nets.length ? Math.min(...nets).toFixed(2) : '—'}</td>
+            <td class="py-2 px-3 text-right text-xs text-[var(--muted-foreground)]">${lastEv}</td>
+          </tr>
+        `;
+      }).join('');
+      document.getElementById('players-tbody').innerHTML = rows;
+
+      document.querySelectorAll('.edit-hcp-input').forEach(inp => {
+        inp.addEventListener('change', e => {
+          const p = state.players.find(x => x.name === e.target.dataset.editHcp);
+          if (p) {
+            p.handicap = +(Number(e.target.value) || 0).toFixed(2);
+            saveState();
+            renderEntry();
+          }
+        });
+      });
+    }
+
+    function renderHistory() {
+      const sel = document.getElementById('history-select');
+      const withScores = state.events.filter(ev => ev.scores && Object.keys(ev.scores).length > 0);
+      sel.innerHTML = withScores.slice().reverse().map((ev, idx) =>
+        `<option value="${withScores.length - 1 - idx}">${ev.date} · ${ev.course} (${Object.keys(ev.scores).length} 人)</option>`
+      ).join('');
+
+      const draw = () => {
+        const ev = withScores[Number(sel.value)];
+        if (!ev) return;
+        const list = Object.entries(ev.scores).map(([name, s]) => ({ name, ...s }));
+        list.sort((a, b) => (a.net ?? 999) - (b.net ?? 999));
+        document.getElementById('history-tbody').innerHTML = list.map(s => `
+          <tr class="hover:bg-[var(--content)]/50">
+            <td class="py-2 px-3 font-mono tabular-nums">${s.rank ?? '—'}</td>
+            <td class="py-2 px-3 font-medium">${s.name}</td>
+            <td class="py-2 px-3 text-right font-mono tabular-nums">${s.gross ?? '—'}</td>
+            <td class="py-2 px-3 text-right font-mono tabular-nums font-semibold">${s.net != null ? Number(s.net).toFixed(2) : '—'}</td>
+            <td class="py-2 px-3 text-right font-mono tabular-nums">${s.adj != null ? Number(s.adj).toFixed(2) : '—'}</td>
+            <td class="py-2 px-3 text-right font-mono tabular-nums">${s.new_hcp != null ? Number(s.new_hcp).toFixed(2) : '—'}</td>
+          </tr>
+        `).join('');
+      };
+      sel.onchange = draw;
+      draw();
+    }
+
+    // Save Event
+    document.getElementById('btn-save-event').addEventListener('click', () => {
+      const { entered, byName } = computeResults();
+      if (entered.length === 0) return;
+
+      const date = document.getElementById('ev-date').value;
+      const course = document.getElementById('ev-course').value.trim() || '未命名球場';
+      const par = parseFloat(document.getElementById('ev-par').value) || 72;
+
+      const scoresObj = {};
+      entered.forEach(item => {
+        const res = byName[item.name];
+        scoresObj[item.name] = {
+          gross: res.gross,
+          net: res.net,
+          rank: res.isBB ? `${res.rank} (BB)` : res.rank,
+          adj: res.adj,
+          new_hcp: res.newHcp
+        };
+        const player = state.players.find(p => p.name === item.name);
+        if (player) player.handicap = res.newHcp;
+      });
+
+      const existingIdx = state.events.findIndex(e => e.date === date && e.course === course);
+      if (existingIdx >= 0) {
+        state.events[existingIdx] = { date, course, par, scores: scoresObj };
+      } else {
+        state.events.push({ date, course, par, scores: scoresObj });
+      }
+
+      saveState();
+      renderEntry();
+      renderPlayers();
+      renderHistory();
+      const status = document.getElementById('save-status');
+      status.classList.remove('hidden');
+      setTimeout(() => status.classList.add('hidden'), 3000);
+    });
+
+    // New Event
+    document.getElementById('btn-new-event').addEventListener('click', () => {
+      const today = new Date().toISOString().slice(0, 10);
+      document.getElementById('ev-date').value = today;
+      document.getElementById('ev-course').value = '';
+      draftGross = {};
+      manualAdj = {};
+      renderEntry();
+    });
+
+    // Add Player
+    document.getElementById('btn-add-player').addEventListener('click', () => {
+      const name = document.getElementById('new-player-name').value.trim();
+      const hcp = parseFloat(document.getElementById('new-player-hcp').value);
+      if (!name || isNaN(hcp)) return;
+      if (!state.players.some(p => p.name === name)) {
+        state.players.push({ col: state.players.length + 5, name, handicap: +hcp.toFixed(2) });
+        saveState();
+        document.getElementById('new-player-name').value = '';
+        document.getElementById('new-player-hcp').value = '';
+        renderPlayers();
+        renderEntry();
+      }
+    });
+
+    // Export CSV
+    document.getElementById('btn-export-csv').addEventListener('click', () => {
+      const { byName } = computeResults();
+      const date = document.getElementById('ev-date').value;
+      const course = document.getElementById('ev-course').value;
+      const headers = ['日期', '球場', '隊員', '賽前差點', '總桿', '淨桿', '名次', '差點調整', '賽後新差點'];
+      const lines = [headers.join(',')];
+      state.players.forEach(p => {
+        const r = byName[p.name];
+        if (r) {
+          lines.push([date, course, p.name, r.hcp, r.gross, r.net, r.isBB ? `${r.rank}(BB)` : r.rank, r.adj, r.newHcp].join(','));
+        }
+      });
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `98AB高球隊_${date}_${course}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // Reset
+    document.getElementById('btn-reset-data').addEventListener('click', async () => {
+      localStorage.removeItem(STORAGE_KEY);
+      if (serverMode === 'node') {
+        try {
+          const res = await fetch('/api/reset', { method: 'POST' });
+          if (res.ok) {
+            state = await res.json();
+            const cloudModal = document.getElementById('cloud-modal');
+    document.getElementById('btn-cloud-config').addEventListener('click', () => {
+      document.getElementById('input-gas-url').value = getGasUrl();
+      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
+      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
+    document.getElementById('btn-save-gas').addEventListener('click', async () => {
+      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
+      if (u) localStorage.setItem(GAS_URL_KEY, u);
+      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      await syncFromServer();
+    });
+    document.getElementById('btn-clear-gas').addEventListener('click', () => {
+      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      syncFromServer();
+    });
+    const cloudModal = document.getElementById('cloud-modal');
+    document.getElementById('btn-cloud-config').addEventListener('click', () => {
+      document.getElementById('input-gas-url').value = getGasUrl();
+      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
+      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
+    document.getElementById('btn-save-gas').addEventListener('click', async () => {
+      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
+      if (u) localStorage.setItem(GAS_URL_KEY, u);
+      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      await syncFromServer();
+    });
+    document.getElementById('btn-clear-gas').addEventListener('click', () => {
+      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      syncFromServer();
+    });
+    initCurrentEvent();
+            renderPlayers();
+            renderHistory();
+            return;
+          }
+        } catch (_) {}
+      }
+      state = JSON.parse(JSON.stringify(INITIAL_DATA));
+      const cloudModal = document.getElementById('cloud-modal');
+    document.getElementById('btn-cloud-config').addEventListener('click', () => {
+      document.getElementById('input-gas-url').value = getGasUrl();
+      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
+      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
+    document.getElementById('btn-save-gas').addEventListener('click', async () => {
+      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
+      if (u) localStorage.setItem(GAS_URL_KEY, u);
+      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      await syncFromServer();
+    });
+    document.getElementById('btn-clear-gas').addEventListener('click', () => {
+      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      syncFromServer();
+    });
+    const cloudModal = document.getElementById('cloud-modal');
+    document.getElementById('btn-cloud-config').addEventListener('click', () => {
+      document.getElementById('input-gas-url').value = getGasUrl();
+      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
+      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
+    document.getElementById('btn-save-gas').addEventListener('click', async () => {
+      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
+      if (u) localStorage.setItem(GAS_URL_KEY, u);
+      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      await syncFromServer();
+    });
+    document.getElementById('btn-clear-gas').addEventListener('click', () => {
+      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      syncFromServer();
+    });
+    initCurrentEvent();
+      renderPlayers();
+      renderHistory();
+    });
+
+    // Rule & Filter listeners
+    ['rule-round-hcp', 'ev-par', 'search-player', 'filter-entered'].forEach(id => {
+      document.getElementById(id).addEventListener('input', renderEntry);
+      document.getElementById(id).addEventListener('change', renderEntry);
+    });
+
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.remove('bg-[var(--primary)]', 'text-[var(--primary-foreground)]');
+          b.classList.add('text-[var(--muted-foreground)]');
+        });
+        btn.classList.add('bg-[var(--primary)]', 'text-[var(--primary-foreground)]');
+        btn.classList.remove('text-[var(--muted-foreground)]');
+        ['entry', 'players', 'history'].forEach(t => {
+          document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== target);
+        });
+      });
+    });
+
+    const cloudModal = document.getElementById('cloud-modal');
+    document.getElementById('btn-cloud-config').addEventListener('click', () => {
+      document.getElementById('input-gas-url').value = getGasUrl();
+      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
+      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
+    document.getElementById('btn-save-gas').addEventListener('click', async () => {
+      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
+      if (u) localStorage.setItem(GAS_URL_KEY, u);
+      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      await syncFromServer();
+    });
+    document.getElementById('btn-clear-gas').addEventListener('click', () => {
+      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      syncFromServer();
+    });
+    const cloudModal = document.getElementById('cloud-modal');
+    document.getElementById('btn-cloud-config').addEventListener('click', () => {
+      document.getElementById('input-gas-url').value = getGasUrl();
+      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
+      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
+    document.getElementById('btn-save-gas').addEventListener('click', async () => {
+      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
+      if (u) localStorage.setItem(GAS_URL_KEY, u);
+      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      await syncFromServer();
+    });
+    document.getElementById('btn-clear-gas').addEventListener('click', () => {
+      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      syncFromServer();
+    });
+    initCurrentEvent();
+    renderPlayers();
+    renderHistory();
+    syncFromServer();
+  </script>
+  <div id="cloud-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">Google 試算表雲端同步設定</h3>
+        <button id="btn-close-modal" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">關閉 ✕</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <label class="block space-y-1">
+          <span class="text-[var(--muted-foreground)] block">Apps Script Web App URL</span>
+          <input id="input-gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs" />
+        </label>
+        <label class="block space-y-1">
+          <span class="text-[var(--muted-foreground)] block">管理密碼 (PIN，僅儲存／修改時需要)</span>
+          <input id="input-admin-pin" type="password" placeholder="預設 9898" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs" />
+        </label>
+      </div>
+      <div class="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
+        <button id="btn-clear-gas" class="px-3 py-1.5 text-xs rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] cursor-pointer">清除連線</button>
+        <button id="btn-save-gas" class="px-4 py-1.5 text-xs font-medium rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">連線並同步</button>
+      </div>
+    </div>
+  </div>
+  <div id="cloud-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">Google 試算表雲端同步設定</h3>
+        <button id="btn-close-modal" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">關閉 ✕</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <label class="block space-y-1">
+          <span class="text-[var(--muted-foreground)] block">Apps Script Web App URL</span>
+          <input id="input-gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs" />
+        </label>
+        <label class="block space-y-1">
+          <span class="text-[var(--muted-foreground)] block">管理密碼 (PIN，僅儲存／修改時需要)</span>
+          <input id="input-admin-pin" type="password" placeholder="預設 9898" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs" />
+        </label>
+      </div>
+      <div class="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
+        <button id="btn-clear-gas" class="px-3 py-1.5 text-xs rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] cursor-pointer">清除連線</button>
+        <button id="btn-save-gas" class="px-4 py-1.5 text-xs font-medium rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">連線並同步</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

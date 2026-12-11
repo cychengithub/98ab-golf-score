@@ -48,6 +48,8 @@
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <span id="sync-badge" class="px-2.5 py-1 text-xs rounded-full border border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)]">連線檢查中...</span>
+        <button id="btn-cloud-config" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-80 transition cursor-pointer">Google 試算表設定</button>
+        <button id="btn-cloud-config" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-80 transition cursor-pointer">Google 試算表設定</button>
         <button id="btn-export-csv" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-80 transition cursor-pointer">
           匯出 Excel (CSV)
         </button>
@@ -269,51 +271,123 @@
     let draftGross = {};      // { playerName: number | null }
     let manualAdj = {};       // { playerName: number | null }
 
+    const DEFAULT_GAS_URL = '';
+    const GAS_URL_KEY = '98ab_gas_url_v1';
+    const GAS_PIN_KEY = '98ab_gas_pin_v1';
+    const DEFAULT_GAS_URL = '';
+    const GAS_URL_KEY = '98ab_gas_url_v1';
+    const GAS_PIN_KEY = '98ab_gas_pin_v1';
     let serverMode = false;
 
+    function getGasUrl() {
+      const u = new URLSearchParams(window.location.search).get('gas');
+      if (u) { localStorage.setItem(GAS_URL_KEY, u); return u; }
+      return localStorage.getItem(GAS_URL_KEY) || DEFAULT_GAS_URL;
+    }
+
     function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) return JSON.parse(raw);
-      } catch (e) {}
+      try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) return JSON.parse(raw); } catch (e) {}
       return JSON.parse(JSON.stringify(INITIAL_DATA));
     }
 
+    function setBadge(text, ok) {
+      const b = document.getElementById('sync-badge');
+      b.textContent = text;
+      b.className = ok ? 'px-2.5 py-1 text-xs rounded-full border border-[var(--success)] text-[var(--success)]' : 'px-2.5 py-1 text-xs rounded-full border border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)]';
+    }
+
     async function syncFromServer() {
-      const badge = document.getElementById('sync-badge');
+      const gasUrl = getGasUrl();
+      if (gasUrl) {
+        try {
+          const res = await fetch(gasUrl, { cache: 'no-store' });
+          const data = await res.json();
+          if (data && data.ok) {
+            serverMode = 'gas';
+            if (data.state && Array.isArray(data.state.players)) {
+              state = data.state;
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+              const cloudModal = document.getElementById('cloud-modal');
+    document.getElementById('btn-cloud-config').addEventListener('click', () => {
+      document.getElementById('input-gas-url').value = getGasUrl();
+      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
+      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
+    document.getElementById('btn-save-gas').addEventListener('click', async () => {
+      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
+      if (u) localStorage.setItem(GAS_URL_KEY, u);
+      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      await syncFromServer();
+    });
+    document.getElementById('btn-clear-gas').addEventListener('click', () => {
+      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      syncFromServer();
+    });
+    initCurrentEvent(); renderPlayers(); renderHistory();
+            } else {
+              await pushToGas(state, true);
+            }
+            setBadge('Google 試算表已連線', true);
+            return;
+          }
+        } catch (e) { console.warn('GAS sync failed:', e); }
+      }
       try {
         const res = await fetch('/api/state', { cache: 'no-store' });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const data = await res.json();
-        if (Array.isArray(data.players) && Array.isArray(data.events)) {
-          serverMode = true;
-          state = data;
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-          initCurrentEvent();
-          renderPlayers();
-          renderHistory();
-          badge.textContent = '伺服器已連線 (多人同步)';
-          badge.className = 'px-2.5 py-1 text-xs rounded-full border border-[var(--success)] text-[var(--success)]';
-          return;
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.players)) {
+            serverMode = 'node'; state = data;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            const cloudModal = document.getElementById('cloud-modal');
+    document.getElementById('btn-cloud-config').addEventListener('click', () => {
+      document.getElementById('input-gas-url').value = getGasUrl();
+      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
+      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
+    document.getElementById('btn-save-gas').addEventListener('click', async () => {
+      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
+      if (u) localStorage.setItem(GAS_URL_KEY, u);
+      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      await syncFromServer();
+    });
+    document.getElementById('btn-clear-gas').addEventListener('click', () => {
+      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      syncFromServer();
+    });
+    initCurrentEvent(); renderPlayers(); renderHistory();
+            setBadge('伺服器已連線 (多人同步)', true);
+            return;
+          }
         }
       } catch (_) {}
-      serverMode = false;
-      badge.textContent = '單機瀏覽器模式';
+      serverMode = false; setBadge('單機瀏覽器模式', false);
+    }
+
+    async function pushToGas(nextState, silent = false) {
+      const gasUrl = getGasUrl();
+      if (!gasUrl) return false;
+      let pin = localStorage.getItem(GAS_PIN_KEY) || '';
+      if (!pin && !silent) {
+        pin = window.prompt('請輸入管理密碼 (PIN) 以寫入 Google 試算表：') || '';
+        if (pin) localStorage.setItem(GAS_PIN_KEY, pin);
+      }
+      const res = await fetch(gasUrl, { method: 'POST', body: JSON.stringify({ pin, state: nextState }) });
+      const json = await res.json();
+      if (!json.ok && !silent) { localStorage.removeItem(GAS_PIN_KEY); alert('寫入失敗：' + (json.error || '未知錯誤')); return false; }
+      return !!json.ok;
     }
 
     async function saveState() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      if (serverMode) {
-        try {
-          await fetch('/api/state', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(state)
-          });
-        } catch (e) {
-          console.error('Server save failed:', e);
-        }
-      }
+      if (serverMode === 'gas') { try { await pushToGas(state, false); } catch (e) { alert('寫入失敗：' + e.message); } }
+      else if (serverMode === 'node') { try { await fetch('/api/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state) }); } catch (e) {} }
     }
 
     // Initialize draft from latest empty/upcoming event
@@ -692,12 +766,50 @@
     // Reset
     document.getElementById('btn-reset-data').addEventListener('click', async () => {
       localStorage.removeItem(STORAGE_KEY);
-      if (serverMode) {
+      if (serverMode === 'node') {
         try {
           const res = await fetch('/api/reset', { method: 'POST' });
           if (res.ok) {
             state = await res.json();
-            initCurrentEvent();
+            const cloudModal = document.getElementById('cloud-modal');
+    document.getElementById('btn-cloud-config').addEventListener('click', () => {
+      document.getElementById('input-gas-url').value = getGasUrl();
+      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
+      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
+    document.getElementById('btn-save-gas').addEventListener('click', async () => {
+      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
+      if (u) localStorage.setItem(GAS_URL_KEY, u);
+      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      await syncFromServer();
+    });
+    document.getElementById('btn-clear-gas').addEventListener('click', () => {
+      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      syncFromServer();
+    });
+    const cloudModal = document.getElementById('cloud-modal');
+    document.getElementById('btn-cloud-config').addEventListener('click', () => {
+      document.getElementById('input-gas-url').value = getGasUrl();
+      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
+      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
+    document.getElementById('btn-save-gas').addEventListener('click', async () => {
+      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
+      if (u) localStorage.setItem(GAS_URL_KEY, u);
+      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      await syncFromServer();
+    });
+    document.getElementById('btn-clear-gas').addEventListener('click', () => {
+      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      syncFromServer();
+    });
+    initCurrentEvent();
             renderPlayers();
             renderHistory();
             return;
@@ -705,7 +817,45 @@
         } catch (_) {}
       }
       state = JSON.parse(JSON.stringify(INITIAL_DATA));
-      initCurrentEvent();
+      const cloudModal = document.getElementById('cloud-modal');
+    document.getElementById('btn-cloud-config').addEventListener('click', () => {
+      document.getElementById('input-gas-url').value = getGasUrl();
+      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
+      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
+    document.getElementById('btn-save-gas').addEventListener('click', async () => {
+      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
+      if (u) localStorage.setItem(GAS_URL_KEY, u);
+      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      await syncFromServer();
+    });
+    document.getElementById('btn-clear-gas').addEventListener('click', () => {
+      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      syncFromServer();
+    });
+    const cloudModal = document.getElementById('cloud-modal');
+    document.getElementById('btn-cloud-config').addEventListener('click', () => {
+      document.getElementById('input-gas-url').value = getGasUrl();
+      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
+      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
+    document.getElementById('btn-save-gas').addEventListener('click', async () => {
+      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
+      if (u) localStorage.setItem(GAS_URL_KEY, u);
+      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      await syncFromServer();
+    });
+    document.getElementById('btn-clear-gas').addEventListener('click', () => {
+      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      syncFromServer();
+    });
+    initCurrentEvent();
       renderPlayers();
       renderHistory();
     });
@@ -732,10 +882,92 @@
       });
     });
 
+    const cloudModal = document.getElementById('cloud-modal');
+    document.getElementById('btn-cloud-config').addEventListener('click', () => {
+      document.getElementById('input-gas-url').value = getGasUrl();
+      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
+      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
+    document.getElementById('btn-save-gas').addEventListener('click', async () => {
+      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
+      if (u) localStorage.setItem(GAS_URL_KEY, u);
+      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      await syncFromServer();
+    });
+    document.getElementById('btn-clear-gas').addEventListener('click', () => {
+      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      syncFromServer();
+    });
+    const cloudModal = document.getElementById('cloud-modal');
+    document.getElementById('btn-cloud-config').addEventListener('click', () => {
+      document.getElementById('input-gas-url').value = getGasUrl();
+      document.getElementById('input-admin-pin').value = localStorage.getItem(GAS_PIN_KEY) || '';
+      cloudModal.classList.remove('hidden'); cloudModal.classList.add('flex');
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', () => { cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex'); });
+    document.getElementById('btn-save-gas').addEventListener('click', async () => {
+      const u = document.getElementById('input-gas-url').value.trim(), k = document.getElementById('input-admin-pin').value.trim();
+      if (u) localStorage.setItem(GAS_URL_KEY, u);
+      if (k) localStorage.setItem(GAS_PIN_KEY, k); else localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      await syncFromServer();
+    });
+    document.getElementById('btn-clear-gas').addEventListener('click', () => {
+      localStorage.removeItem(GAS_URL_KEY); localStorage.removeItem(GAS_PIN_KEY);
+      cloudModal.classList.add('hidden'); cloudModal.classList.remove('flex');
+      syncFromServer();
+    });
     initCurrentEvent();
     renderPlayers();
     renderHistory();
     syncFromServer();
   </script>
+  <div id="cloud-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">Google 試算表雲端同步設定</h3>
+        <button id="btn-close-modal" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">關閉 ✕</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <label class="block space-y-1">
+          <span class="text-[var(--muted-foreground)] block">Apps Script Web App URL</span>
+          <input id="input-gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs" />
+        </label>
+        <label class="block space-y-1">
+          <span class="text-[var(--muted-foreground)] block">管理密碼 (PIN，僅儲存／修改時需要)</span>
+          <input id="input-admin-pin" type="password" placeholder="預設 9898" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs" />
+        </label>
+      </div>
+      <div class="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
+        <button id="btn-clear-gas" class="px-3 py-1.5 text-xs rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] cursor-pointer">清除連線</button>
+        <button id="btn-save-gas" class="px-4 py-1.5 text-xs font-medium rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">連線並同步</button>
+      </div>
+    </div>
+  </div>
+  <div id="cloud-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">Google 試算表雲端同步設定</h3>
+        <button id="btn-close-modal" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">關閉 ✕</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <label class="block space-y-1">
+          <span class="text-[var(--muted-foreground)] block">Apps Script Web App URL</span>
+          <input id="input-gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs" />
+        </label>
+        <label class="block space-y-1">
+          <span class="text-[var(--muted-foreground)] block">管理密碼 (PIN，僅儲存／修改時需要)</span>
+          <input id="input-admin-pin" type="password" placeholder="預設 9898" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs" />
+        </label>
+      </div>
+      <div class="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
+        <button id="btn-clear-gas" class="px-3 py-1.5 text-xs rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] cursor-pointer">清除連線</button>
+        <button id="btn-save-gas" class="px-4 py-1.5 text-xs font-medium rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">連線並同步</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
