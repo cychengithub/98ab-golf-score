@@ -292,6 +292,7 @@
     let state = loadState();
     let draftGross = {};      // { playerName: number | null }
     let manualAdj = {};       // { playerName: number | null }
+    let eventPreHcp = {};
 
     const DEFAULT_GAS_URL = '';
     const GAS_URL_KEY = '98ab_gas_url_v1';
@@ -388,10 +389,13 @@
       document.getElementById('ev-par').value = last?.par || 72;
       draftGross = {};
       manualAdj = {};
+      eventPreHcp = {};
+      eventPreHcp = {};
       if (last && last.scores) {
         Object.entries(last.scores).forEach(([name, s]) => {
           if (s.gross != null) draftGross[name] = s.gross;
           if (s.adj != null) manualAdj[name] = s.adj;
+          if (s.pre_hcp != null) eventPreHcp[name] = Number(s.pre_hcp);
         });
       }
       renderEntry();
@@ -413,7 +417,7 @@
         .filter(p => draftGross[p.name] != null && draftGross[p.name] !== '' && !isNaN(draftGross[p.name]))
         .map(p => {
           const gross = Number(draftGross[p.name]);
-          const hcp = Math.min(36, Number(p.handicap ?? 36));
+          const hcp = Math.min(36, Number(eventPreHcp[p.name] ?? p.handicap ?? 36));
           const net = +(gross - hcp).toFixed(2);
           return { name: p.name, hcp, gross, net };
         });
@@ -549,7 +553,7 @@
           return `
             <tr data-row-player="${p.name}" class="hover:bg-[var(--content)]/60 transition">
               <td class="py-2 px-3 font-medium whitespace-nowrap">${p.name}</td>
-              <td class="py-2 px-3 text-right font-mono tabular-nums text-[var(--muted-foreground)]">${Number(p.handicap).toFixed(2)}</td>
+              <td class="cell-pre-hcp py-2 px-3 text-right font-mono tabular-nums text-[var(--muted-foreground)]">${Number(eventPreHcp[p.name] ?? p.handicap).toFixed(2)}</td>
               <td class="py-2 px-3 text-center">
                 <input
                   type="number"
@@ -679,7 +683,9 @@
       const scoresObj = {};
       entered.forEach(item => {
         const res = byName[item.name];
+        eventPreHcp[item.name] = res.hcp;
         scoresObj[item.name] = {
+          pre_hcp: res.hcp,
           gross: res.gross,
           net: res.net,
           rank: res.isBB ? `${res.rank} (BB)` : res.rank,
